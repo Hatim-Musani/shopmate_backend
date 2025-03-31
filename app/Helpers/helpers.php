@@ -194,58 +194,58 @@ if (!function_exists('one_signal_notification')) {
 if (!function_exists('sendSMSMessage')) {
     function sendSMSMessage($sms_type,$mobile_number,$otp=''){
         $common_setting = CommonSetting::find(1);
-        $sms_template = SMSTemplate::where('template_type',$sms_type)->first();
+        // $sms_template = SMSTemplate::where('template_type',$sms_type)->first();
 
-        if(empty($common_setting) || empty($sms_template)){
+        if(empty($common_setting)){
             return false;
         }
         $client = new Client();
 
-        $sender_id = $common_setting->sms_sender_id;
         $base_url = $common_setting->sms_url;
         $sms_api_key = $common_setting->sms_api_key;
-        $sms_client_id = $common_setting->sms_client_id;
+        $sms_host = $common_setting->sms_client_id;
 
-        $message = $sms_template->template_body;
-        $is_unicode = $sms_template->is_unicode?'true':'false';
-        $is_flash = $sms_template->is_flash?'true':'false';
+        // $message = $sms_template->template_body;
+        // $is_unicode = $sms_template->is_unicode?'true':'false';
+        // $is_flash = $sms_template->is_flash?'true':'false';
 
-        $message = str_replace('$otp', $otp, $message);
+        // $message = str_replace('$otp', $otp, $message);
 
-        $queryParams = [
-            'SenderId' => $sender_id,
-            'Is_Unicode' => $is_unicode,
-            'Is_Flash' => $is_flash,
-            'Message' => $message,
-            'MobileNumbers' => $mobile_number,
-            'ApiKey' => $sms_api_key ,
-            'ClientId' => $sms_client_id
+        $headers = [
+            'Content-Type' => 'application/json',
+            'x-rapidapi-host' => $sms_host,
+            'x-rapidapi-key' => $sms_api_key
         ];
 
         try {
             $is_testing_sms = config('app.IS_TESTING_SMS');
             if($is_testing_sms){
-                $result = ['ErrorCode'=> '0'];
+                $sms_body = $otp." is your verification code. Dont't share.";
+                $result = ['status'=> 'success'];
             }else{
-                $response = $client->get($base_url, [
-                    'query' => $queryParams
+                if (!str_starts_with($mobile_number, '+91')) {
+                    $mobileNumber = '+91 ' . ltrim($mobile_number, '+');
+                }
+                $response = $client->post($base_url, [
+                    'headers' => $headers,
+                    'json' => [
+                        'target' => $mobileNumber
+                    ]
                 ]);
 
                 $result = json_decode($response->getBody()->getContents(), true);
+                $sms_body = $result['message'];
+                $otp = $result['verify_code'];
             }
-
-            $result = ['ErrorCode'=> '0'];
-            $finalUrl = $base_url . '?' . http_build_query($queryParams);
-            $sms_body = http_build_query($queryParams);
 
             $post_data = [
                 'mobile_no' => $mobile_number,
                 'otp' => $otp,
-                'sms_url' => $finalUrl,
+                'sms_url' => $base_url,
                 'sms_body' => $sms_body,
             ];
 
-            if($result['ErrorCode'] == '0'){
+            if($result['status'] == 'success'){
                 $post_data['status'] = 'success';
             }else{
                 $post_data['status'] = 'failed';
